@@ -518,6 +518,7 @@ void remoteControlLoop() {
     static bool leftPrev = false;
     bool leftNow = digitalRead(BUTTON_PIN_LEFT) == LOW;
     if (leftNow && !leftPrev && activeTool >= 0) {
+        while (digitalRead(BUTTON_PIN_LEFT) == LOW) delay(5);
         // Stop the active tool
         if (tools[activeTool].cleanup) {
             tools[activeTool].cleanup();

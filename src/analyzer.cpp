@@ -172,21 +172,22 @@ void analyzerLoop(){
     static unsigned long lastDisplayUpdate = 0;
     static bool forceRedraw = false;
 
+    static unsigned long lastActionTime = 0;
     unsigned long now = millis();
-    if (now - lastButtonCheck >= 50) {
+    if (now - lastButtonCheck >= 30) {
         bool upNow = digitalRead(BUTTON_PIN_UP) == LOW;
         bool downNow = digitalRead(BUTTON_PIN_DOWN) == LOW;
 
-        if (upNow && !upPressed) {
+        if (upNow && !upPressed && (now - lastActionTime >= 140)) {
             currentFilter = (currentFilter == 0) ? (FILTER_COUNT - 1) : (currentFilter - 1);
             forceRedraw = true;
-            delay(200);
+            lastActionTime = now;
         }
 
-        if (downNow && !downPressed) {
+        if (downNow && !downPressed && (now - lastActionTime >= 140)) {
             currentFilter = (currentFilter + 1) % FILTER_COUNT;
             forceRedraw = true;
-            delay(200);
+            lastActionTime = now;
         }
 
         upPressed = upNow;
@@ -225,21 +226,27 @@ void analyzerLoop(){
 
         if (sweep % 5 == 0) {
             now = millis();
-            if (now - lastButtonCheck >= 50) {
+            if (now - lastButtonCheck >= 30) {
                 bool upNow = digitalRead(BUTTON_PIN_UP) == LOW;
                 bool downNow = digitalRead(BUTTON_PIN_DOWN) == LOW;
 
-                if (upNow && !upPressed) {
+                if (upNow && !upPressed && (now - lastActionTime >= 140)) {
                     currentFilter = (currentFilter == 0) ? (FILTER_COUNT - 1) : (currentFilter - 1);
                     forceRedraw = true;
-                    delay(200);
+                    lastActionTime = now;
+                    upPressed = upNow;
+                    downPressed = downNow;
+                    lastButtonCheck = now;
                     break;
                 }
 
-                if (downNow && !downPressed) {
+                if (downNow && !downPressed && (now - lastActionTime >= 140)) {
                     currentFilter = (currentFilter + 1) % FILTER_COUNT;
                     forceRedraw = true;
-                    delay(200);
+                    lastActionTime = now;
+                    upPressed = upNow;
+                    downPressed = downNow;
+                    lastButtonCheck = now;
                     break;
                 }
 

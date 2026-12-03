@@ -686,6 +686,7 @@ void wifiGraffitiLoop() {
     static bool leftPrev = false;
     bool leftNow = digitalRead(BUTTON_PIN_LEFT) == LOW;
     if (leftNow && !leftPrev && currentState == GRAF_BROADCASTING) {
+        while (digitalRead(BUTTON_PIN_LEFT) == LOW) delay(5);
         currentState = GRAF_INPUT;
         ssidCount = 0;
         beaconsSent = 0;

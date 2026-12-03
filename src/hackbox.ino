@@ -100,7 +100,7 @@
 #endif
 #include "../include/hidden_network.h"
 #include "../include/wardriver.h"
-#include "../include/ota_update.h"
+#include "../include/screensaver.h"
 #include "../include/wifi_graffiti.h"
 #include "../include/engagement_report.h"
 #include "../include/wps_scanner.h"
@@ -163,11 +163,13 @@ unsigned long selDebounceTime = 0;
 unsigned long rightDebounceTime = 0;
 unsigned long leftDebounceTime = 0;
 
-const unsigned long initialDelay   = 500;
-const unsigned long repeatInterval = 250;
-const unsigned long debounceDelay  = 200;
+const unsigned long initialDelay   = 480;
+const unsigned long repeatInterval = 170;
+const unsigned long debounceDelay  = 30;
 
 static bool needsRedraw = true;
+
+void resetNavButtonState();
 
 void updateLastActivity() {
   lastActivity = millis();
@@ -175,6 +177,10 @@ void updateLastActivity() {
 
 void updateSleepTimeout(unsigned long newTimeout) {
   idleTimeout = newTimeout;
+}
+
+bool isDisplaySleeping() {
+  return displayOff;
 }
 
 bool anyButtonPressed() {
@@ -185,6 +191,23 @@ bool anyButtonPressed() {
         digitalRead(BUTTON_PIN_LEFT)  == LOW;
 }
 
+void waitButtonRelease(uint8_t pin, unsigned long timeoutMs) {
+  unsigned long start = millis();
+  while (digitalRead(pin) == LOW && (millis() - start) < timeoutMs) {
+    delay(5);
+    yield();
+  }
+  delay(15);
+}
+
+static void waitAnyButtonRelease(unsigned long timeoutMs = 1200) {
+  unsigned long start = millis();
+  while (anyButtonPressed() && (millis() - start) < timeoutMs) {
+    delay(5);
+    yield();
+  }
+  delay(15);
+}
 
 void loadSleepTimeoutFromEEPROM() {
   uint8_t sleepTimeoutValue = EEPROM.read(EEPROM_ADDRESS_SLEEP_TIMEOUT);
@@ -195,43 +218,65 @@ void loadSleepTimeoutFromEEPROM() {
   }
 }
 
-
 void wakeDisplay() {
+  bool wasOff = displayOff;
+  bool wasSS = screensaverIsActive();
+
   u8g2.setPowerSave(0);
   displayOff = false;
-  while (anyButtonPressed()) {}
 
-  upDebounceTime = 0;
-  downDebounceTime = 0;
-  selDebounceTime = 0;
-  leftDebounceTime = 0;
-  rightDebounceTime = 0;
+  if (wasSS) {
+    screensaverStop(true, true);
+  } else if (wasOff) {
+    u8g2.sendBuffer();
+    displayMirrorSend(u8g2);
+  }
 
-  upPressed = false;
-  downPressed = false;
-  selPrev = false;
-  leftPrev = false;
-  rightPrev = false;
-
+  waitAnyButtonRelease(1200);
+  resetNavButtonState();
   updateLastActivity();
   needsRedraw = true;
 }
 
 void checkIdle() {
-  if (idleTimeout == 0) {
+  unsigned long now = millis();
+  unsigned long elapsed = now - lastActivity;
+
+  if (displayOff || screensaverIsActive()) {
+    if (anyButtonPressed()) {
+      delay(10);
+      if (anyButtonPressed()) {
+        wakeDisplay();
+        return;
+      }
+    }
+  }
+
+  // Hardware OLED Sleep stage
+  if (idleTimeout > 0 && !displayOff && elapsed >= idleTimeout) {
+    u8g2.setPowerSave(1);
+    displayOff = true;
+    if (screensaverIsActive()) {
+      // Restore clean underlying screen into u8g2 RAM silently while panel is dark
+      screensaverStop(true, false);
+    }
     return;
   }
 
-  if (!displayOff && millis() - lastActivity >= idleTimeout) {
-    u8g2.setPowerSave(1);
-    displayOff = true;
+  if (displayOff) {
     return;
   }
-  if (displayOff && anyButtonPressed()) {
-    delay(10);
-    if (anyButtonPressed()) {
-      wakeDisplay();
+
+  // Screensaver stage
+  if (screensaverIsEnabled()) {
+    unsigned long ssDelay = screensaverGetDelayMs();
+    if (!screensaverIsActive() && elapsed >= ssDelay) {
+      screensaverStart();
     }
+  }
+
+  if (screensaverIsActive()) {
+    screensaverLoop();
   }
 }
 
@@ -333,13 +378,31 @@ bool justPressed(uint8_t pin, bool &prev, unsigned long &debounceTime) {
   bool now = digitalRead(pin) == LOW;
   unsigned long currentTime = millis();
 
-  if (now != prev && (currentTime - debounceTime) > debounceDelay) {
+  if (now != prev && (currentTime - debounceTime) >= debounceDelay) {
     debounceTime = currentTime;
     prev = now;
     return now;
   }
 
   return false;
+}
+
+void resetNavButtonState() {
+  unsigned long now = millis();
+  upDebounceTime = 0;
+  downDebounceTime = 0;
+  selDebounceTime = 0;
+  leftDebounceTime = 0;
+  rightDebounceTime = 0;
+
+  upPressed = (digitalRead(BUTTON_UP) == LOW);
+  downPressed = (digitalRead(BUTTON_DOWN) == LOW);
+  selPrev = (digitalRead(BUTTON_SEL) == LOW);
+  leftPrev = (digitalRead(BUTTON_LEFT) == LOW);
+  rightPrev = (digitalRead(BUTTON_RIGHT) == LOW);
+
+  upNextRepeat = now + initialDelay;
+  downNextRepeat = now + initialDelay;
 }
 
 bool shouldShowApp(const char* appName) {
@@ -515,7 +578,6 @@ const MenuItem otherMenu[] = {
   { "Probe Logger", nullptr, probeLoggerSetup, probeLoggerLoop, cleanupProbeLogger },
   { "Traffic Monitor", nullptr, trafficPortalSetup, trafficPortalLoop, cleanupTrafficPortal },
   { "Eng Report",   nullptr, engReportSetup,  engReportLoop,  cleanupEngReport },
-  { "OTA Update",   nullptr, otaUpdateSetup,  otaUpdateLoop,  cleanupOtaUpdate },
   { "Session Log",  nullptr, sessionLogSetup, sessionLogLoop, sessionLogCleanup },
   { "Setting",      nullptr, settingSetup,    settingLoop,    noCleanup },
   { "About",        nullptr, aboutSetup,      aboutLoop,      aboutCleanup },
@@ -584,6 +646,8 @@ void enterMenu(AppMenuState st) {
     }
   }
 
+  waitAnyButtonRelease(600);
+  resetNavButtonState();
   needsRedraw = true;
 }
 
@@ -610,24 +674,18 @@ void runApp(const MenuItem &mi) {
   u8g2.setPowerSave(0);
 
   if (!mi.loop) return;
-  // User entered the app by pressing CENTER. Wait for release so the first
-  // loop iteration doesn't see a still-held CENTER and treat it as an in-app
-  // action (CENTER is now free for apps to use as OK/confirm).
-  while (digitalRead(BUTTON_SEL) == LOW);
+  // User entered the app by pressing CENTER. Wait cleanly for release so the
+  // first loop iteration doesn't see a still-held CENTER as an in-app action.
+  waitButtonRelease(BUTTON_SEL, 1200);
 
-  // Global app-exit trigger: LEFT (back/cancel/stop). Edge-triggered so apps
-  // that handle LEFT internally and wait for release before returning from
-  // their loop don't cause a spurious exit. Any app that does NOT handle LEFT
-  // will be exited by this check on the press edge.
-  //
-  // Apps that need LEFT for an in-app action (e.g. games with a left arrow)
-  // can set hackboxAppExitRequested=true to request exit on a different button.
-  bool leftPrev = false;
+  // Global app-exit trigger: LEFT (back/cancel/stop). Evaluated AFTER mi.loop()
+  // so apps handling LEFT internally that wait for release before returning from
+  // their loop leave BUTTON_LEFT HIGH and don't trigger a spurious exit.
+  bool leftPrev = (digitalRead(BUTTON_LEFT) == LOW);
   unsigned long leftExitDebounceTime = 0;
   hackboxAppExitRequested = false;
 
   while (true) {
-    // App-initiated exit request (e.g. snake's CENTER=exit)
     if (hackboxAppExitRequested) {
       hackboxAppExitRequested = false;
       if (mi.cleanup) {
@@ -636,18 +694,26 @@ void runApp(const MenuItem &mi) {
       break;
     }
 
-    // Check LEFT before checkIdle so a press that would also wake the display
-    // is caught as an exit instead of being consumed by wakeDisplay()'s
-    // spin-until-released loop.
-    if (justPressed(BUTTON_LEFT, leftPrev, leftExitDebounceTime)) {
-      while (digitalRead(BUTTON_LEFT) == LOW) delay(5);
-      if (mi.cleanup) {
-        mi.cleanup();
+    bool wasIdleBefore = (displayOff || screensaverIsActive());
+    checkIdle();
+    if (wasIdleBefore) {
+      leftPrev = (digitalRead(BUTTON_LEFT) == LOW);
+      leftExitDebounceTime = millis();
+      if (displayOff || screensaverIsActive()) {
+        updateAppXP();
+        neopixelLoop();
+        delay(15);
+        continue;
       }
-      break;
     }
 
-    checkIdle();
+    if (displayOff || screensaverIsActive()) {
+      updateAppXP();
+      neopixelLoop();
+      delay(15);
+      continue;
+    }
+
     updateAppXP();
     neopixelLoop();
 
@@ -656,11 +722,32 @@ void runApp(const MenuItem &mi) {
     }
 
     mi.loop();
+
+    if (hackboxAppExitRequested) {
+      hackboxAppExitRequested = false;
+      if (mi.cleanup) {
+        mi.cleanup();
+      }
+      break;
+    }
+
+    if (justPressed(BUTTON_LEFT, leftPrev, leftExitDebounceTime)) {
+      waitButtonRelease(BUTTON_LEFT, 1200);
+      if (mi.cleanup) {
+        mi.cleanup();
+      }
+      break;
+    }
   }
 
   stopBlinking();
   neoSetStatus(NEO_IDLE);
   stopAppTracking();
+  if (screensaverIsActive()) {
+    screensaverStop(false, false);
+  }
+  waitAnyButtonRelease(1000);
+  resetNavButtonState();
   u8g2.clearBuffer();
 }
 
@@ -731,6 +818,7 @@ void setup() {
   oledBrightness = (storedBrightness == 0xFF) ? 128 : storedBrightness;
 
   loadSleepTimeoutFromEEPROM();
+  screensaverSetup();
 
   uint8_t continuousScanValue = EEPROM.read(4);
   if (continuousScanValue == 0xFF) {
@@ -746,57 +834,23 @@ void setup() {
     privacyModeEnabled = (privacyModeValue == 1);
   }
 
+  pinMode(BUTTON_PIN_UP, INPUT_PULLUP);
+  pinMode(BUTTON_PIN_CENTER, INPUT_PULLUP);
+  pinMode(BUTTON_PIN_DOWN, INPUT_PULLUP);
+  pinMode(BUTTON_PIN_RIGHT, INPUT_PULLUP);
+  pinMode(BUTTON_PIN_LEFT, INPUT_PULLUP);
+
   u8g2.begin();
   u8g2.setContrast(oledBrightness);
   u8g2.setBitmapMode(1);
 
   updateLastActivity();
 
-  u8g2.clearBuffer();
-  
-  u8g2.setFont(u8g2_font_helvB14_tr);
-  const char* title = "hackbox";
-  int16_t titleW = u8g2.getUTF8Width(title);
-  u8g2.setCursor((128 - titleW) / 2, 16);
-  u8g2.print(title);
+  // Phase 1 (2s): Hacker-vibe animated startup reveal featuring logo_hackbox
+  playStartupHackerAnimation(logo_hackbox);
 
-  u8g2.setFont(u8g2_font_helvR08_tr);
-  const char* url = "buzz buzz";
-  int16_t urlW = u8g2.getUTF8Width(url);
-  u8g2.setCursor((128 - urlW) / 2, 32);
-  u8g2.print(url);
-
-  int16_t creditWidth = u8g2.getUTF8Width("the hive is watching");
-  int16_t creditX = (128 - creditWidth) / 2;
-  u8g2.setCursor(creditX, 50);
-  u8g2.print("the hive is watching");
-
-  int16_t verW = u8g2.getUTF8Width(hackboxVersion);
-  u8g2.setCursor((128 - verW) / 2, 62);
-  u8g2.print(hackboxVersion);
-
-  u8g2.sendBuffer();
-  // Skippable splash: hold up to 2s, but any button cuts it short. Faster
-  // reboots for power users, same experience on first flash.
-  {
-    unsigned long splashStart = millis();
-    while (millis() - splashStart < 2000) {
-      if (anyButtonPressed()) break;
-      delay(50);
-    }
-  }
-
-  // Logo splash: draw the repo branding as a clean full-screen mark.
-  u8g2.clearBuffer();
-  u8g2.drawXBMP(0, 0, 128, 64, logo_hackbox);
-  u8g2.sendBuffer();
-  {
-    unsigned long splashStart = millis();
-    while (millis() - splashStart < 1500) {
-      if (anyButtonPressed()) break;
-      delay(50);
-    }
-  }
+  // Phase 2 (2s): Hacker-vibe HACKBOX info display (name + build day + version, no calendar date)
+  showStartupInfoScreen();
 
   // Show radio status warning if any NRF24 failed
   if (radiosFailed > 0) {
@@ -821,20 +875,16 @@ void setup() {
     u8g2.drawStr(0, 50, "RF tools may not function.");
     u8g2.drawStr(0, 62, "SEL or any button to continue");
     u8g2.sendBuffer();
-    // Wait for button press, but timeout after 5 seconds (was 10s; most
-    // users do not need that long to read four lines of text).
+    // Wait for button press, but timeout after 5 seconds.
     unsigned long warnStart = millis();
     while (millis() - warnStart < 5000) {
-      if (anyButtonPressed()) break;
-      delay(50);
+      if (anyButtonPressed()) {
+        waitAnyButtonRelease(1000);
+        break;
+      }
+      delay(30);
     }
   }
-
-  pinMode(BUTTON_PIN_UP, INPUT_PULLUP);
-  pinMode(BUTTON_PIN_CENTER, INPUT_PULLUP);
-  pinMode(BUTTON_PIN_DOWN, INPUT_PULLUP);
-  pinMode(BUTTON_PIN_RIGHT, INPUT_PULLUP);
-  pinMode(BUTTON_PIN_LEFT, INPUT_PULLUP);
 
   levelSystemSetup();
 
@@ -849,20 +899,32 @@ void setup() {
 }
 
 void loop() {
-  if (Serial.available() > 0) {
-    String cmd = Serial.readStringUntil('\n');
-    cmd.trim();
-    if (cmd == "MIRROR_ON") {
-      displayMirrorEnable(true);
-      needsRedraw = true;
-    } else if (cmd == "MIRROR_OFF") {
-      displayMirrorEnable(false);
+  static char serialCmdBuf[32];
+  static uint8_t serialCmdLen = 0;
+  while (Serial.available() > 0) {
+    char c = (char)Serial.read();
+    if (c == '\n' || c == '\r') {
+      if (serialCmdLen > 0) {
+        serialCmdBuf[serialCmdLen] = '\0';
+        if (strcmp(serialCmdBuf, "MIRROR_ON") == 0) {
+          displayMirrorEnable(true);
+          needsRedraw = true;
+        } else if (strcmp(serialCmdBuf, "MIRROR_OFF") == 0) {
+          displayMirrorEnable(false);
+        }
+        serialCmdLen = 0;
+      }
+    } else if (serialCmdLen < sizeof(serialCmdBuf) - 1) {
+      serialCmdBuf[serialCmdLen++] = c;
     }
   }
 
   checkIdle();
 
-  if (displayOff) {
+  if (displayOff || screensaverIsActive()) {
+    updateAppXP();
+    neopixelLoop();
+    updateHackboxAdvertiser();
     return;
   }
 
@@ -876,9 +938,10 @@ void loop() {
 
   if (upNow) {
     updateLastActivity();
-    if (!upPressed && (currentTime - upDebounceTime) > debounceDelay) {
+    if (!upPressed && (currentTime - upDebounceTime) >= debounceDelay) {
       upDebounceTime = currentTime;
-      if (honeyFloodPush(HONEY_UP)) { honeyFloodRun(); upPressed = upNow; return; }
+      upPressed = true;
+      if (honeyFloodPush(HONEY_UP)) { honeyFloodRun(); return; }
       if (item_selected > 0) {
         item_selected--;
       } else {
@@ -887,23 +950,26 @@ void loop() {
       upLastMillis = currentTime;
       upNextRepeat = upLastMillis + initialDelay;
       needsRedraw = true;
-    } else if (upPressed && currentTime >= upNextRepeat) {
+    } else if (upPressed && (long)(currentTime - upNextRepeat) >= 0) {
       if (item_selected > 0) {
         item_selected--;
       } else {
         item_selected = getVisibleMenuSize() - 1;
       }
-      upNextRepeat += repeatInterval;
+      upNextRepeat = currentTime + repeatInterval;
       needsRedraw = true;
     }
+  } else if (upPressed && (currentTime - upDebounceTime) >= debounceDelay) {
+    upDebounceTime = currentTime;
+    upPressed = false;
   }
-  upPressed = upNow;
 
   if (downNow) {
     updateLastActivity();
-    if (!downPressed && (currentTime - downDebounceTime) > debounceDelay) {
+    if (!downPressed && (currentTime - downDebounceTime) >= debounceDelay) {
       downDebounceTime = currentTime;
-      if (honeyFloodPush(HONEY_DOWN)) { honeyFloodRun(); downPressed = downNow; return; }
+      downPressed = true;
+      if (honeyFloodPush(HONEY_DOWN)) { honeyFloodRun(); return; }
       if (item_selected < getVisibleMenuSize() - 1) {
         item_selected++;
       } else {
@@ -912,17 +978,19 @@ void loop() {
       downLastMillis = currentTime;
       downNextRepeat = downLastMillis + initialDelay;
       needsRedraw = true;
-    } else if (downPressed && currentTime >= downNextRepeat) {
+    } else if (downPressed && (long)(currentTime - downNextRepeat) >= 0) {
       if (item_selected < getVisibleMenuSize() - 1) {
         item_selected++;
       } else {
         item_selected = 0;
       }
-      downNextRepeat += repeatInterval;
+      downNextRepeat = currentTime + repeatInterval;
       needsRedraw = true;
     }
+  } else if (downPressed && (currentTime - downDebounceTime) >= debounceDelay) {
+    downDebounceTime = currentTime;
+    downPressed = false;
   }
-  downPressed = downNow;
 
   if (justPressed(BUTTON_SEL, selPrev, selDebounceTime)) {
     updateLastActivity();

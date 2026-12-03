@@ -1,6 +1,6 @@
 {
   "name": "HackBox Compliant Firmware",
-  "version": "1.0.0",
+  "version": "1.5.0",
   "home_page_url": "https://github.com/REDIHAT/hackbox-comp",
   "funding_url": "https://redihatlabs.in",
   "new_install_prompt_erase": true,

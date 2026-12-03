@@ -864,6 +864,7 @@ void sourDroidLoop() {
             currentModelIndex = (currentModelIndex + 1) % fastpair_count;
 
             if (left && now - lastButtonPress > debounceDelay) {
+                while (digitalRead(BUTTON_PIN_LEFT) == LOW) delay(5);
                 if (isCurrentlyAdvertising) {
                     esp_ble_gap_stop_advertising();
                     isCurrentlyAdvertising = false;
@@ -907,6 +908,7 @@ void sourDroidLoop() {
             useBuds = !useBuds;
 
             if (left && now - lastButtonPress > debounceDelay) {
+                while (digitalRead(BUTTON_PIN_LEFT) == LOW) delay(5);
                 if (isCurrentlyAdvertising) {
                     esp_ble_gap_stop_advertising();
                     isCurrentlyAdvertising = false;
@@ -964,6 +966,7 @@ void sourDroidLoop() {
             currentType = (currentType + 1) % 3;
 
             if (left && now - lastButtonPress > debounceDelay) {
+                while (digitalRead(BUTTON_PIN_LEFT) == LOW) delay(5);
                 if (isCurrentlyAdvertising) {
                     esp_ble_gap_stop_advertising();
                     isCurrentlyAdvertising = false;

@@ -492,9 +492,9 @@ void deauthLoop() {
 
     case MODE_ALL:
         if (left) {
+            while (digitalRead(BTN_BACK) == LOW) delay(5);
             currentMode = MODE_MENU;
             needsRedraw = true;
-            delay(200);
         }
         break;
 
@@ -515,17 +515,17 @@ void deauthLoop() {
             delay(200);
         }
         if (left) {
+            while (digitalRead(BTN_BACK) == LOW) delay(5);
             currentMode = MODE_MENU;
             needsRedraw = true;
-            delay(200);
         }
         break;
 
     case MODE_DEAUTH_SINGLE:
         if (left) {
+            while (digitalRead(BTN_BACK) == LOW) delay(5);
             currentMode = MODE_LIST;
             needsRedraw = true;
-            delay(200);
         }
         break;
 

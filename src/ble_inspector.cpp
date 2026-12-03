@@ -717,6 +717,7 @@ void bleInspectorLoop() {
     if (now - lastButtonPress > debounceTime) {
         if (inspView == BLEINSP_LOCATE) {
             if (digitalRead(BTN_BACK) == LOW) {
+                while (digitalRead(BTN_BACK) == LOW) delay(5);
                 inspView = BLEINSP_DETAIL;
                 memset(locateTargetAddress, 0, sizeof(locateTargetAddress));
                 if (isScanning) { esp_ble_gap_stop_scanning(); isScanning = false; }
@@ -743,6 +744,7 @@ void bleInspectorLoop() {
                 lastLocateUpdate = now;
                 needsRedraw = true;
             } else if (digitalRead(BTN_BACK) == LOW) {
+                while (digitalRead(BTN_BACK) == LOW) delay(5);
                 inspView = BLEINSP_LIST;
                 detailScrollOffset = 0;
                 if (isScanning) { esp_ble_gap_stop_scanning(); isScanning = false; }

@@ -17,5 +17,7 @@ extern void checkIdle();
 extern void wakeDisplay();
 extern bool anyButtonPressed();
 extern void updateSleepTimeout(unsigned long newTimeout);
+extern bool isDisplaySleeping();
+extern void waitButtonRelease(uint8_t pin, unsigned long timeoutMs = 1500);
 
 #endif

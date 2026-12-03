@@ -15,7 +15,7 @@
 #include <U8g2lib.h>
 #include "pindefs.h"
 
-#define HACKBOX_VERSION_NUMBER "1.4.0"
+#define HACKBOX_VERSION_NUMBER "1.5.0"
 
 #ifdef HACKBOX_SCOUT_BUILD
 #define HACKBOX_VERSION "v" HACKBOX_VERSION_NUMBER "-scout"

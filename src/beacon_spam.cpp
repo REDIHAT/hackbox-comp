@@ -462,11 +462,6 @@ void beaconSpamLoop() {
         needsRedraw = true;
         delay(200);
       }
-      if (left) {
-        beaconSpamMode = BEACON_SPAM_MENU;
-        needsRedraw = true;
-        delay(200);
-      }
 
       if (needsRedraw) {
         needsRedraw = false;
@@ -501,9 +496,9 @@ void beaconSpamLoop() {
         delayMicroseconds(100);
       }
       if (left) {
+        while (digitalRead(BTN_BACK) == LOW) delay(5);
         beaconSpamMode = BEACON_SPAM_MENU;
         needsRedraw = true;
-        delay(200);
       }
       break;
 
@@ -536,9 +531,9 @@ void beaconSpamLoop() {
           delay(200);
         }
         if (left) {
+          while (digitalRead(BTN_BACK) == LOW) delay(5);
           beaconSpamMode = BEACON_SPAM_MENU;
           needsRedraw = true;
-          delay(200);
         }
 
         if (needsRedraw) {
@@ -644,9 +639,9 @@ void beaconSpamLoop() {
         }
       }
       if (left) {
+        while (digitalRead(BTN_BACK) == LOW) delay(5);
         beaconSpamMode = BEACON_SPAM_MENU;
         needsRedraw = true;
-        delay(200);
       }
       break;
 
@@ -693,10 +688,10 @@ void beaconSpamLoop() {
         }
       }
       if (left) {
+        while (digitalRead(BTN_BACK) == LOW) delay(5);
         beaconSpamMode = BEACON_SPAM_MENU;
         menuSelection = 3;
         needsRedraw = true;
-        delay(200);
       }
       break;
   }

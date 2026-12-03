@@ -360,6 +360,7 @@ void bleSpamLoop() {
             }
 
             if (left && now - lastButtonPress > debounceDelay) {
+                while (digitalRead(BUTTON_PIN_LEFT) == LOW) delay(5);
                 if (isCurrentlyAdvertising) {
                     esp_ble_gap_stop_advertising();
                     isCurrentlyAdvertising = false;
@@ -383,6 +384,7 @@ void bleSpamLoop() {
             }
 
             if (left && now - lastButtonPress > debounceDelay) {
+                while (digitalRead(BUTTON_PIN_LEFT) == LOW) delay(5);
                 if (isCurrentlyAdvertising) {
                     esp_ble_gap_stop_advertising();
                     isCurrentlyAdvertising = false;
@@ -411,6 +413,7 @@ void bleSpamLoop() {
             }
 
             if (left && now - lastButtonPress > debounceDelay) {
+                while (digitalRead(BUTTON_PIN_LEFT) == LOW) delay(5);
                 if (isCurrentlyAdvertising) {
                     esp_ble_gap_stop_advertising();
                     isCurrentlyAdvertising = false;
@@ -442,6 +445,7 @@ void bleSpamLoop() {
             }
 
             if (left && now - lastButtonPress > debounceDelay) {
+                while (digitalRead(BUTTON_PIN_LEFT) == LOW) delay(5);
                 if (isCurrentlyAdvertising) {
                     esp_ble_gap_stop_advertising();
                     isCurrentlyAdvertising = false;

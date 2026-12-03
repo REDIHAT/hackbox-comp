@@ -18,6 +18,7 @@
 
 #include "../include/setting.h"
 #include "../include/sleep_manager.h"
+#include "../include/screensaver.h"
 #include "../include/display_mirror.h"
 #include "../include/level_system.h"
 #include "../include/legal_disclaimer.h"
@@ -34,10 +35,10 @@ extern U8G2_SSD1306_128X64_NONAME_F_HW_I2C u8g2;
 #define EEPROM_ADDRESS_PRIVACY_MODE 5
 // byte 20 was the dangerous-actions toggle; left unused so an older EEPROM
 // state can't accidentally re-surface the removed setting. byte 6 onward
-// is reserved for the password sequence.
+// is reserved for the password sequence. bytes 21..23 are screensaver state.
 
 int currentSetting = 0;
-int totalSettings = 11;
+int totalSettings = 13;
 bool neoPixelActive = true;
 uint8_t oledBrightness = 100;
 bool continuousScanEnabled = true;
@@ -53,6 +54,21 @@ static bool lastContinuousScanEnabled = true;
 static bool lastPrivacyModeEnabled = false;
 static bool lastShowResetConfirm = false;
 static uint8_t lastSleepTimeoutIndex = 3;
+static uint8_t lastScreensaverMode = 0;
+static uint8_t lastScreensaverTimeoutIndex = 1;
+
+static bool upPressed = false;
+static bool downPressed = false;
+static bool rightPressed = false;
+static bool leftPressed = false;
+static bool centerPressed = false;
+static unsigned long lastUpPress = 0;
+static unsigned long lastDownPress = 0;
+static unsigned long lastRightPress = 0;
+static unsigned long lastLeftPress = 0;
+static unsigned long lastCenterPress = 0;
+static unsigned long upNextRepeat = 0;
+static unsigned long downNextRepeat = 0;
 
 const unsigned long sleepTimeouts[] = {15, 30, 60, 120, 300, 900, 1800, 0};
 const char* sleepTimeoutNames[] = {"15s", "30s", "1m", "2m", "5m", "15m", "30m", "Off"};
@@ -64,7 +80,7 @@ extern void updateSleepTimeout(unsigned long newTimeout);
 
 
 // ===== WiFi Setup via Captive Portal =====
-// EEPROM layout reuses OTA password storage (addr 50-114)
+// EEPROM layout for saved WiFi credentials (addr 50-114 & 300-332)
 #define EEPROM_WIFI_SSID_START  300
 #define EEPROM_WIFI_SSID_LEN     33
 #define EEPROM_WIFI_PW_START      50
@@ -322,6 +338,7 @@ void settingSetup() {
   u8g2.setContrast(oledBrightness);
 
   updateSleepTimeout(sleepTimeouts[sleepTimeoutIndex] * 1000);
+  screensaverSetup();
 
   currentSetting = 0;
   showResetConfirm = false;
@@ -334,22 +351,31 @@ void settingSetup() {
   lastPrivacyModeEnabled = privacyModeEnabled;
   lastShowResetConfirm = false;
   lastSleepTimeoutIndex = sleepTimeoutIndex;
+  lastScreensaverMode = screensaverMode;
+  lastScreensaverTimeoutIndex = screensaverTimeoutIndex;
+
+  upPressed = false;
+  downPressed = false;
+  rightPressed = false;
+  leftPressed = false;
+  centerPressed = false;
+  lastUpPress = 0;
+  lastDownPress = 0;
+  lastRightPress = 0;
+  lastLeftPress = 0;
+  lastCenterPress = 0;
+  upNextRepeat = 0;
+  downNextRepeat = 0;
 }
 
 void settingLoop() {
-  static bool upPressed = false;
-  static bool downPressed = false;
-  static bool rightPressed = false;
-  static bool leftPressed = false;
-  static bool centerPressed = false;
-  static unsigned long lastUpPress = 0;
-  static unsigned long lastDownPress = 0;
-  static unsigned long lastRightPress = 0;
-  static unsigned long lastLeftPress = 0;
-  static unsigned long lastCenterPress = 0;
-  const unsigned long debounceDelay = 200;
+  const unsigned long debounceDelay = 35;
+  const unsigned long repeatInitialDelay = 450;
+  const unsigned long repeatStepDelay = 160;
 
-  checkIdle();
+  if (isDisplaySleeping() || screensaverIsActive()) {
+    return;
+  }
 
   unsigned long now = millis();
   bool up = !digitalRead(BUTTON_PIN_UP);
@@ -362,26 +388,42 @@ void settingLoop() {
     if (!upPressed && (now - lastUpPress > debounceDelay)) {
       upPressed = true;
       lastUpPress = now;
+      upNextRepeat = now + repeatInitialDelay;
+      if (!showResetConfirm) {
+        currentSetting = (currentSetting - 1 + totalSettings) % totalSettings;
+        needsRedraw = true;
+      }
+    } else if (upPressed && (long)(now - upNextRepeat) >= 0) {
+      upNextRepeat = now + repeatStepDelay;
       if (!showResetConfirm) {
         currentSetting = (currentSetting - 1 + totalSettings) % totalSettings;
         needsRedraw = true;
       }
     }
-  } else {
+  } else if (upPressed && (now - lastUpPress > debounceDelay)) {
     upPressed = false;
+    lastUpPress = now;
   }
 
   if (down) {
     if (!downPressed && (now - lastDownPress > debounceDelay)) {
       downPressed = true;
       lastDownPress = now;
+      downNextRepeat = now + repeatInitialDelay;
+      if (!showResetConfirm) {
+        currentSetting = (currentSetting + 1) % totalSettings;
+        needsRedraw = true;
+      }
+    } else if (downPressed && (long)(now - downNextRepeat) >= 0) {
+      downNextRepeat = now + repeatStepDelay;
       if (!showResetConfirm) {
         currentSetting = (currentSetting + 1) % totalSettings;
         needsRedraw = true;
       }
     }
-  } else {
+  } else if (downPressed && (now - lastDownPress > debounceDelay)) {
     downPressed = false;
+    lastDownPress = now;
   }
 
   if (right) {
@@ -422,20 +464,30 @@ void settingLoop() {
             break;
 
           case 3:
+            screensaverCycleMode();
+            needsRedraw = true;
+            break;
+
+          case 4:
+            screensaverCycleTimeout();
+            needsRedraw = true;
+            break;
+
+          case 5:
             continuousScanEnabled = !continuousScanEnabled;
             EEPROM.write(EEPROM_ADDRESS_CONTINUOUS_SCAN, continuousScanEnabled ? 1 : 0);
             EEPROM.commit();
             needsRedraw = true;
             break;
 
-          case 4:
+          case 6:
             privacyModeEnabled = !privacyModeEnabled;
             EEPROM.write(EEPROM_ADDRESS_PRIVACY_MODE, privacyModeEnabled ? 1 : 0);
             EEPROM.commit();
             needsRedraw = true;
             break;
 
-          case 5:
+          case 7:
             if (passwordEnabled()) {
               clearPassword();
               needsRedraw = true;
@@ -445,12 +497,12 @@ void settingLoop() {
             }
             break;
 
-          case 6:
+          case 8:
             showResetConfirm = true;
             needsRedraw = true;
             break;
 
-          case 7:
+          case 9:
             // Full EEPROM wipe
             for (int i = 0; i < 512; i++) {
               EEPROM.write(i, 0xFF);
@@ -459,25 +511,26 @@ void settingLoop() {
             ESP.restart();
             break;
 
-          case 8:
+          case 10:
             runWiFiSetup();
             needsRedraw = true;
             break;
 
-          case 9:
+          case 11:
             themeCycle();
             needsRedraw = true;
             break;
 
-          case 10:
+          case 12:
             livestreamToggle();
             needsRedraw = true;
             break;
         }
       }
     }
-  } else {
+  } else if (rightPressed && (now - lastRightPress > debounceDelay)) {
     rightPressed = false;
+    lastRightPress = now;
   }
 
   if (left) {
@@ -490,11 +543,13 @@ void settingLoop() {
         // of the settings app entirely.
         showResetConfirm = false;
         needsRedraw = true;
-        while (digitalRead(BUTTON_PIN_LEFT) == LOW) delay(5);
+        waitButtonRelease(BUTTON_PIN_LEFT, 1000);
+        leftPressed = false;
       }
     }
-  } else {
+  } else if (leftPressed && (now - lastLeftPress > debounceDelay)) {
     leftPressed = false;
+    lastLeftPress = now;
   }
 
   if (center) {
@@ -507,8 +562,9 @@ void settingLoop() {
         needsRedraw = true;
       }
     }
-  } else {
+  } else if (centerPressed && (now - lastCenterPress > debounceDelay)) {
     centerPressed = false;
+    lastCenterPress = now;
   }
 
   if (lastCurrentSetting != currentSetting) {
@@ -529,6 +585,14 @@ void settingLoop() {
   }
   if (lastSleepTimeoutIndex != sleepTimeoutIndex) {
     lastSleepTimeoutIndex = sleepTimeoutIndex;
+    needsRedraw = true;
+  }
+  if (lastScreensaverMode != screensaverMode) {
+    lastScreensaverMode = screensaverMode;
+    needsRedraw = true;
+  }
+  if (lastScreensaverTimeoutIndex != screensaverTimeoutIndex) {
+    lastScreensaverTimeoutIndex = screensaverTimeoutIndex;
     needsRedraw = true;
   }
   if (lastContinuousScanEnabled != continuousScanEnabled) {
@@ -589,36 +653,44 @@ void settingLoop() {
           u8g2.drawStr(85, yPos, sleepTimeoutNames[sleepTimeoutIndex]);
           break;
         case 3:
+          u8g2.drawStr(10, yPos, "Saver:");
+          u8g2.drawStr(85, yPos, screensaverModeNames[screensaverMode]);
+          break;
+        case 4:
+          u8g2.drawStr(10, yPos, "SS Delay:");
+          u8g2.drawStr(85, yPos, screensaverTimeoutNames[screensaverTimeoutIndex]);
+          break;
+        case 5:
           u8g2.drawStr(10, yPos, "Fast Retry:");
           u8g2.drawStr(85, yPos, continuousScanEnabled ? "On" : "Off");
           break;
-        case 4:
+        case 6:
           u8g2.drawStr(10, yPos, "Privacy:");
           u8g2.drawStr(85, yPos, privacyModeEnabled ? "On" : "Off");
           break;
-        case 5:
+        case 7:
           u8g2.drawStr(10, yPos, "Password:");
           u8g2.drawStr(85, yPos, passwordEnabled() ? "On" : "Off");
           break;
-        case 6:
+        case 8:
           u8g2.drawStr(10, yPos, "Reset XP:");
           char lvlStr[8];
           snprintf(lvlStr, sizeof(lvlStr), "Lv%d", getCurrentLevel());
           u8g2.drawStr(85, yPos, lvlStr);
           break;
-        case 7:
+        case 9:
           u8g2.drawStr(10, yPos, "Wipe EEPROM");
           u8g2.drawStr(85, yPos, ">>>");
           break;
-        case 8:
+        case 10:
           u8g2.drawStr(10, yPos, "WiFi Setup");
           u8g2.drawStr(85, yPos, ">>>");
           break;
-        case 9:
+        case 11:
           u8g2.drawStr(10, yPos, "Theme:");
           u8g2.drawStr(85, yPos, themeCurrentName());
           break;
-        case 10:
+        case 12:
           u8g2.drawStr(10, yPos, "Livestream:");
           u8g2.drawStr(85, yPos, livestreamEnabled() ? "On" : "Off");
           break;

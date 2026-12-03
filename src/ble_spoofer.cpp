@@ -342,9 +342,9 @@ void bleSpooferLoop() {
         delay(200);
       }
       if (leftNow && !leftPressed) {
+        while (digitalRead(BTN_BACK) == LOW) delay(5);
         currentState = SPOOFER_MENU;
         needsRedraw = true;
-        delay(200);
       }
 
       if (needsRedraw) {
@@ -355,10 +355,10 @@ void bleSpooferLoop() {
 
     case SPOOFER_CLONE_RUNNING:
       if (leftNow && !leftPressed) {
+        while (digitalRead(BTN_BACK) == LOW) delay(5);
         stopAdvertising();
         currentState = SPOOFER_CLONE_SELECT;
         needsRedraw = true;
-        delay(200);
       }
 
       if (now - lastRunningUpdate >= runningUpdateInterval) {
@@ -374,10 +374,10 @@ void bleSpooferLoop() {
 
     case SPOOFER_CLONE_ALL_RUNNING:
       if (leftNow && !leftPressed) {
+        while (digitalRead(BTN_BACK) == LOW) delay(5);
         stopAdvertising();
         currentState = SPOOFER_MENU;
         needsRedraw = true;
-        delay(200);
       }
 
       if (isAdvertising && now - lastAdvertiseTime > advertiseInterval) {

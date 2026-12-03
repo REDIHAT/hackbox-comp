@@ -38,6 +38,7 @@ This firmware build intentionally excludes and eliminates all forms of signal di
 - **NO RF Jamming / Continuous Carrier Generation:** All calls to `startConstCarrier()`, `stopConstCarrier()`, and intentional noise/jamming routines have been permanently removed.
 - **NO MouseJack or RF Packet Injection:** The `mousejack` module and keystroke injection attacks have been permanently deleted from both the source tree and the menu hierarchy.
 - **NO Replay Attack Module:** The `replay_attack` module has been completely removed.
+- **NO OTA Updates:** The `ota_update` feature has been removed for offline/controlled firmware operation.
 - **Passive & Diagnostic Only:** Features are restricted to passive RF signal analysis, packet logging, BLE scanning/tag detection, WiFi security analysis (handshake analysis for network owners), and educational cybersecurity demonstrations.
 
 ---
@@ -61,7 +62,7 @@ Official prebuilt binaries can be downloaded directly from the [Latest Release](
 - **Environmental Detectors:** Camera Detector, Drone Detector, Flock Detector, Flipper Zero Detector, Meshtastic/MeshCore Detector, Pwnagotchi Detector, Ray-Ban Meta Detector, SmartTag & AirTag Detector.
 - **WiFi Security & Diagnostics:** WiFi Scanner, Hidden Network Detector, Deauth Scanner (passive monitor), WPS Scanner, Wardriving, Packet Hunter & Packet Logger.
 - **Bluetooth Low Energy (BLE):** BLE Scanner, BLE Inspector, Apple/Android device scout, HoneyBLE.
-- **Hardware & System:** NeoPixel LED status indicators, OLED display manager, battery monitoring, sleep management, session logging.
+- **Hardware & System:** 2s hacker logo boot reveal + build-day/version HUD, screensaver engine (`Cycle` default: Dasai Mochi, Matrix Rain, Cyber Warp, Pulse Radar, HackBox Bounce), Settings-configurable Screensaver & Sleep controls, NeoPixel LED status indicators, OLED display manager, session logging, and responsive debounced navigation.
 
 ---
 
