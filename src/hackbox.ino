@@ -214,7 +214,8 @@ void loadSleepTimeoutFromEEPROM() {
   if (sleepTimeoutValue < (uint8_t)sleepTimeoutCount) {
     updateSleepTimeout(sleepTimeouts[sleepTimeoutValue] * 1000);
   } else {
-    updateSleepTimeout(120000);
+    // Default 30s idle before entering Sleep (Screensaver Cycle)
+    updateSleepTimeout(sleepTimeouts[1] * 1000);
   }
 }
 
@@ -252,25 +253,31 @@ void checkIdle() {
     }
   }
 
-  // Hardware OLED Sleep stage
-  if (idleTimeout > 0 && !displayOff && elapsed >= idleTimeout) {
-    u8g2.setPowerSave(1);
-    displayOff = true;
-    if (screensaverIsActive()) {
-      // Restore clean underlying screen into u8g2 RAM silently while panel is dark
-      screensaverStop(true, false);
+  if (idleTimeout == 0) {
+    return;
+  }
+
+  // Sleep state:
+  // - If Saver == Blank, power down OLED until a button wakes it.
+  // - Otherwise (Cycle/Mochi/Matrix/Warp/Radar/Bounce), Sleep IS the active
+  //   screensaver and keeps running/cycling continuously without blanking.
+  if (elapsed >= idleTimeout) {
+    if (!screensaverIsEnabled()) {
+      if (screensaverIsActive()) {
+        screensaverStop(true, false);
+      }
+      if (!displayOff) {
+        u8g2.setPowerSave(1);
+        displayOff = true;
+      }
+      return;
     }
-    return;
-  }
 
-  if (displayOff) {
-    return;
-  }
-
-  // Screensaver stage
-  if (screensaverIsEnabled()) {
-    unsigned long ssDelay = screensaverGetDelayMs();
-    if (!screensaverIsActive() && elapsed >= ssDelay) {
+    if (displayOff) {
+      u8g2.setPowerSave(0);
+      displayOff = false;
+    }
+    if (!screensaverIsActive()) {
       screensaverStart();
     }
   }

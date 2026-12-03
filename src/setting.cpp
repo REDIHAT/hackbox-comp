@@ -38,7 +38,7 @@ extern U8G2_SSD1306_128X64_NONAME_F_HW_I2C u8g2;
 // is reserved for the password sequence. bytes 21..23 are screensaver state.
 
 int currentSetting = 0;
-int totalSettings = 13;
+int totalSettings = 12;
 bool neoPixelActive = true;
 uint8_t oledBrightness = 100;
 bool continuousScanEnabled = true;
@@ -312,7 +312,7 @@ void settingSetup() {
   }
 
   if (sleepTimeoutValue == 0xFF || sleepTimeoutValue >= sleepTimeoutCount) {
-    sleepTimeoutIndex = 3;
+    sleepTimeoutIndex = 1; // 30s default
     EEPROM.write(EEPROM_ADDRESS_SLEEP_TIMEOUT, sleepTimeoutIndex);
     EEPROM.commit();
   } else {
@@ -469,25 +469,20 @@ void settingLoop() {
             break;
 
           case 4:
-            screensaverCycleTimeout();
-            needsRedraw = true;
-            break;
-
-          case 5:
             continuousScanEnabled = !continuousScanEnabled;
             EEPROM.write(EEPROM_ADDRESS_CONTINUOUS_SCAN, continuousScanEnabled ? 1 : 0);
             EEPROM.commit();
             needsRedraw = true;
             break;
 
-          case 6:
+          case 5:
             privacyModeEnabled = !privacyModeEnabled;
             EEPROM.write(EEPROM_ADDRESS_PRIVACY_MODE, privacyModeEnabled ? 1 : 0);
             EEPROM.commit();
             needsRedraw = true;
             break;
 
-          case 7:
+          case 6:
             if (passwordEnabled()) {
               clearPassword();
               needsRedraw = true;
@@ -497,12 +492,12 @@ void settingLoop() {
             }
             break;
 
-          case 8:
+          case 7:
             showResetConfirm = true;
             needsRedraw = true;
             break;
 
-          case 9:
+          case 8:
             // Full EEPROM wipe
             for (int i = 0; i < 512; i++) {
               EEPROM.write(i, 0xFF);
@@ -511,17 +506,17 @@ void settingLoop() {
             ESP.restart();
             break;
 
-          case 10:
+          case 9:
             runWiFiSetup();
             needsRedraw = true;
             break;
 
-          case 11:
+          case 10:
             themeCycle();
             needsRedraw = true;
             break;
 
-          case 12:
+          case 11:
             livestreamToggle();
             needsRedraw = true;
             break;
@@ -657,40 +652,36 @@ void settingLoop() {
           u8g2.drawStr(85, yPos, screensaverModeNames[screensaverMode]);
           break;
         case 4:
-          u8g2.drawStr(10, yPos, "SS Delay:");
-          u8g2.drawStr(85, yPos, screensaverTimeoutNames[screensaverTimeoutIndex]);
-          break;
-        case 5:
           u8g2.drawStr(10, yPos, "Fast Retry:");
           u8g2.drawStr(85, yPos, continuousScanEnabled ? "On" : "Off");
           break;
-        case 6:
+        case 5:
           u8g2.drawStr(10, yPos, "Privacy:");
           u8g2.drawStr(85, yPos, privacyModeEnabled ? "On" : "Off");
           break;
-        case 7:
+        case 6:
           u8g2.drawStr(10, yPos, "Password:");
           u8g2.drawStr(85, yPos, passwordEnabled() ? "On" : "Off");
           break;
-        case 8:
+        case 7:
           u8g2.drawStr(10, yPos, "Reset XP:");
           char lvlStr[8];
           snprintf(lvlStr, sizeof(lvlStr), "Lv%d", getCurrentLevel());
           u8g2.drawStr(85, yPos, lvlStr);
           break;
-        case 9:
+        case 8:
           u8g2.drawStr(10, yPos, "Wipe EEPROM");
           u8g2.drawStr(85, yPos, ">>>");
           break;
-        case 10:
+        case 9:
           u8g2.drawStr(10, yPos, "WiFi Setup");
           u8g2.drawStr(85, yPos, ">>>");
           break;
-        case 11:
+        case 10:
           u8g2.drawStr(10, yPos, "Theme:");
           u8g2.drawStr(85, yPos, themeCurrentName());
           break;
-        case 12:
+        case 11:
           u8g2.drawStr(10, yPos, "Livestream:");
           u8g2.drawStr(85, yPos, livestreamEnabled() ? "On" : "Off");
           break;

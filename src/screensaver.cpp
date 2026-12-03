@@ -41,7 +41,7 @@ const char* screensaverModeNames[SS_MODE_COUNT] = {
   "Warp",
   "Radar",
   "Bounce",
-  "Off"
+  "Blank"
 };
 
 uint8_t screensaverMode = SS_MODE_CYCLE;
@@ -101,7 +101,7 @@ void screensaverSetup() {
 }
 
 bool screensaverIsEnabled() {
-  return screensaverMode != SS_MODE_OFF && screensaverGetDelayMs() > 0;
+  return screensaverMode != SS_MODE_BLANK;
 }
 
 unsigned long screensaverGetDelayMs() {

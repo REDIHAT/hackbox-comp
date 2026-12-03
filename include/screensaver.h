@@ -20,7 +20,7 @@ enum ScreensaverMode : uint8_t {
   SS_MODE_WARP        = 3,  // 3D Starfield cyber warp
   SS_MODE_RADAR       = 4,  // RF pulse sweep radar
   SS_MODE_BOUNCE      = 5,  // Bouncing HACKBOX cyber badge
-  SS_MODE_OFF         = 6   // Disabled (use Sleep timeout only)
+  SS_MODE_BLANK       = 6   // Blank display off (classic OLED sleep)
 };
 
 #define SS_MODE_COUNT             7
